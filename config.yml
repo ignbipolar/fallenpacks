@@ -1,0 +1,190 @@
+# ====================================================================
+# FallenPacks - config.yml
+# ====================================================================
+# What this plugin does:
+# - Maintains ONE "managed" resource-pack zip at: plugins/FallenPacks/pack/<managedZipName>
+# - Optionally copies that zip to an export location (exportPath)
+# - Computes SHA1 for proper client caching/validation
+# - Sends the resource pack to players (on join + manual command)
+# - Optionally hosts the pack itself via an embedded HTTP server
+#
+# Commands:
+# - /fpacks reload  (reload config, export pack, recompute SHA1, restart web server)
+# - /fpacks send [player]  (send pack now)
+# - /fpacks url     (show default URL + your resolved URL if you’re a player)
+# - /fpacks hash    (show SHA1 + which file it was computed from)
+# - /fpacks web     (show embedded web server status + bind/path/file)
+#
+# Permissions:
+# - fallenpacks.admin                 -> allows /fpacks commands
+# - fallenpacks.pack.force.lan        -> player always gets lanUrl
+# - fallenpacks.pack.force.public     -> player always gets publicUrl
+#
+# HTTP endpoints (if web.enabled=true):
+# - <web.path>          -> serves the pack zip (GET/HEAD)
+# - /fpacks/health      -> "ok"
+# - /fpacks/sha1        -> SHA1 hex (or "null")
+#
+# IMPORTANT:
+# - If you set web.token, Minecraft can’t send custom headers, so you MUST
+#   include it in the URL as: ?token=YOURTOKEN
+#   Example: http://example.com:8086/FallenPack.zip?token=abc123
+# ====================================================================
+
+pack:
+  # ------------------------------------------------------------
+  # URL selection mode (how the plugin chooses which URL to send)
+  # ------------------------------------------------------------
+  # Valid values:
+  # - SINGLE       -> always send pack.url
+  # - FORCE_PUBLIC -> always send pack.publicUrl
+  # - FORCE_LAN    -> always send pack.lanUrl
+  # - DUAL_AUTO    -> send lanUrl if player IP matches lanCidrs, else publicUrl
+  #
+  # Notes:
+  # - Player perms override the mode:
+  #   fallenpacks.pack.force.lan / fallenpacks.pack.force.public
+  # - In DUAL_AUTO, if lanCidrs is empty, it will NOT auto-detect LAN;
+  #   it will effectively behave like "publicUrl for everyone".
+  urlMode: "SINGLE"
+
+  # ------------------------------------------------------------
+  # Resource pack URLs that get sent to players
+  # ------------------------------------------------------------
+  # SINGLE mode uses this:
+  # - Put the FULL URL that clients can access.
+  # - If you are using the embedded web server in this plugin, this should
+  #   point to it (see web.port/web.path below).
+  #
+  # Example (embedded server):
+  #   url: "http://YOUR_PUBLIC_IP:8086/FallenPack.zip"
+  #
+  # Example (with token):
+  #   url: "http://YOUR_PUBLIC_IP:8086/FallenPack.zip?token=abc123"
+  url: ""
+
+  # Used by DUAL_AUTO and FORCE_PUBLIC:
+  # - This is the URL for players joining from the internet/public network.
+  publicUrl: ""
+
+  # Used by DUAL_AUTO and FORCE_LAN:
+  # - This is the URL for players joining from your LAN (local network).
+  # - Often a local/private IP like 192.168.x.x (only works for LAN players).
+  lanUrl: ""
+
+  # ------------------------------------------------------------
+  # LAN detection list for DUAL_AUTO
+  # ------------------------------------------------------------
+  # A list of CIDRs or exact IPs.
+  # - CIDR example: "192.168.1.0/24"
+  # - Exact IP example: "192.168.1.50"
+  #
+  # When urlMode=DUAL_AUTO:
+  # - If player’s remote IP matches ANY entry here -> lanUrl
+  # - Otherwise -> publicUrl
+  lanCidrs:
+    - "192.168.1.0/24"
+
+  # ------------------------------------------------------------
+  # Pack prompt behavior
+  # ------------------------------------------------------------
+  # If true:
+  # - Modern clients: the prompt is treated as "required" and players must accept.
+  # If false:
+  # - Players can decline and still stay (but won’t see pack assets).
+  required: true
+
+  # Prompt text shown to players when offering the pack.
+  # Supports legacy color codes (&c, &6, etc).
+  #
+  # Note: The plugin converts this into a plain Adventure Component internally.
+  prompt: "&6Server &7requires the resource pack."
+
+  # ------------------------------------------------------------
+  # Pack zip file names + optional export
+  # ------------------------------------------------------------
+  # Name of the managed zip stored here:
+  #   plugins/FallenPacks/pack/<managedZipName>
+  managedZipName: "FallenPack.zip"
+
+  # Name of the "base pack" zip stored here:
+  #   plugins/FallenPacks/<basePackName>
+  #
+  # If the managed pack doesn't exist yet, the plugin copies this base pack
+  # into plugins/FallenPacks/pack/<managedZipName> once on startup.
+  basePackName: "base-pack.zip"
+
+  # If set to a non-empty string, the plugin will COPY the managed pack to this
+  # location on startup and on /fpacks reload (and when other plugins call API rebuild).
+  #
+  # This is useful if:
+  # - You host the pack with nginx/apache from some other directory
+  # - You sync the file elsewhere (S3, web root, etc)
+  #
+  # Examples:
+  #   exportPath: "/var/www/html/FallenPack.zip"
+  #   exportPath: "/mnt/user/appdata/nginx/www/FallenPack.zip"
+  exportPath: ""
+
+apply:
+  # If true, automatically sends the pack to players when they join.
+  sendOnJoin: true
+
+  # Delay after join before sending the pack (in ticks).
+  # 20 ticks = 1 second. Default 40 ticks = 2 seconds.
+  #
+  # Why delay helps:
+  # - Lets the player fully finish joining so pack prompt is more reliable
+  sendDelayTicks: 40
+
+web:
+  # Enable the embedded web server that can serve the pack zip directly.
+  # If false, you MUST host the file yourself and set pack.url/publicUrl/lanUrl accordingly.
+  enabled: true
+
+  # What IP the embedded server binds to.
+  #
+  # Common values:
+  # - "0.0.0.0"  -> listen on all interfaces (most common)
+  # - "127.0.0.1"-> listen only locally (NOT reachable by players)
+  # - "192.168.1.254" -> listen only on that interface (LAN only)
+  #
+  # Recommendation:
+  # - Use "0.0.0.0" unless you have a specific reason not to.
+  bind: "0.0.0.0"
+
+  # Port for the embedded server.
+  # This MUST be port forwarded for external players outside our LAN to get the pack!!!
+  port: 8086
+
+  # URL path where the pack is served.
+  # Must start with "/". The plugin will force it to start with "/" if you forget.
+  #
+  # Example:
+  #   path: "/FallenPack.zip"
+  path: "/FallenPack.zip"
+
+  # Optional security token.
+  #
+  # If blank -> no token required (public download).
+  # If set  -> clients must include ?token=YOURTOKEN in the URL
+  #
+  # IMPORTANT: Minecraft clients cannot send the X-FPacks-Token header,
+  # so rely on the query string token.
+  #
+  # Example:
+  #   token: "abc123"
+  #   pack.url: "http://YOUR_PUBLIC_IP:8086/FallenPack.zip?token=abc123"
+  token: ""
+
+  # If true, supports HTTP Range requests ("resume download").
+  # Some clients/launchers behave better with this on for large packs.
+  enableRange: true
+
+  # If true, adds Content-Disposition: attachment; filename="FallenPack.zip"
+  # Usually harmless; can help some clients treat it as a downloadable file.
+  addContentDisposition: true
+
+  # If true, logs each web request in console:
+  #   [Web] GET /FallenPack.zip -> 200 (Xms)
+  logRequests: false
